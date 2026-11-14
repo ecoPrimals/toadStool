@@ -93,7 +93,7 @@ impl CachedEndpoint {
 // Local struct removed — was {cache_ttl, health_check_interval, fallbacks, enable_mdns, require_mdns}.
 // Canonical: {methods, interval_secs, timeout_secs, max_services, cache_enabled, cache_ttl_secs, retries, enable_ipv6, fallbacks}.
 // Environment-aware defaults and fallback logic moved to PrimalDiscoveryEngine constructors.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use crate::infant_discovery::DiscoveryConfig;
 
 /// Build environment-aware fallbacks for discovery.
 ///

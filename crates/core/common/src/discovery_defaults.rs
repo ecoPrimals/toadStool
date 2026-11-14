@@ -46,7 +46,7 @@ const TEST_CACHE_TTL_SECS: u64 = 1;
 // Canonical DiscoveryConfig from cellmembrane-types.
 // Local struct removed — was {enable_localhost_fallback, timeout, max_retries, cache_ttl, allow_insecure}.
 // Canonical: {methods, interval_secs, timeout_secs, max_services, cache_enabled, cache_ttl_secs, retries, enable_ipv6, fallbacks}.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use crate::infant_discovery::DiscoveryConfig;
 
 /// Environment-specific discovery config constructors (toadStool extensions).
 pub trait DiscoveryConfigExt {

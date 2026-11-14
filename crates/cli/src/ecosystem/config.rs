@@ -59,7 +59,7 @@ const fn default_health_check_interval() -> u64 {
 // Canonical DiscoveryConfig from cellmembrane-types.
 // Local struct removed — was {enable_env, enable_config, enable_mdns, enable_service_mesh, timeout_seconds}.
 // Canonical: {methods, interval_secs, timeout_secs, max_services, cache_enabled, cache_ttl_secs, retries, enable_ipv6, fallbacks}.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use toadstool_common::infant_discovery::DiscoveryConfig;
 
 impl ServiceDiscoveryConfig {
     /// Load configuration from file

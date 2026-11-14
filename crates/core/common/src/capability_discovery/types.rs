@@ -5,7 +5,7 @@ use thiserror::Error;
 // Canonical DiscoveryConfig from cellmembrane-types.
 // Local struct removed — was {timeout, enable_localhost_fallback, methods: Vec<DiscoveryMethod>}.
 // Canonical: {methods: Vec<String>, interval_secs, timeout_secs, max_services, cache_enabled, cache_ttl_secs, retries, enable_ipv6, fallbacks}.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use crate::infant_discovery::DiscoveryConfig;
 
 /// Discovery methods
 ///

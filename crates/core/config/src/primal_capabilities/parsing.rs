@@ -118,7 +118,7 @@ pub struct PrimalDefinition {
 // health_check_timeout_seconds, preferences}.
 // Canonical: {methods, interval_secs, timeout_secs, max_services, cache_enabled,
 // cache_ttl_secs, retries, enable_ipv6, fallbacks}.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use toadstool_common::infant_discovery::DiscoveryConfig;
 
 /// Discovery preferences for service selection.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

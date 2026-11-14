@@ -209,10 +209,10 @@ impl EcosystemIntegrator {
             toadstool_common::constants::PRIMAL_NAME,
         )
         .with_endpoint(endpoint.clone())
-        .with_capability("wasm-execution")
-        .with_capability("container-runtime")
-        .with_capability("universal-substrate")
-        .with_capability("sovereign-compute");
+        .with_capability("wasm-execution".to_string())
+        .with_capability("container-runtime".to_string())
+        .with_capability("universal-substrate".to_string())
+        .with_capability("sovereign-compute".to_string());
         service_info.metadata.insert("version".into(), "0.1.0".into());
         service_info.metadata.insert("platform".into(), std::env::consts::OS.into());
         service_info.metadata.insert("arch".into(), std::env::consts::ARCH.into());
