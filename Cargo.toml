@@ -76,7 +76,7 @@ categories = ["development-tools", "web-programming", "api-bindings"]
 # ============================================================================
 # CANONICAL ECOSYSTEM TYPES — shared across all organisms (cellMembrane)
 # ============================================================================
-cellmembrane-types = { path = "../../gardens/cellMembrane/crates/cellmembrane-types" }
+cellmembrane-types = { path = "../../protoKarya/cellMembrane/crates/cellmembrane-types" }
 
 # ============================================================================
 # GPU COMPUTE FRAMEWORKS - Universal versioning to prevent linker conflicts
