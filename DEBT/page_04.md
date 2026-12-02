@@ -1,0 +1,406 @@
+# DEBT — page 4 of 4
+
+## Recently Resolved (S144 — Last Mile Deep Debt — Mar 10, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| PCIe switch topology gap | `pcie_topology.rs` — `PciBridge`, `GpuPairTopology`, `PcieTopologyGraph`. Sysfs parent bridge discovery, shared switch detection, contention-aware bandwidth for multi-GPU daisy-chain arrays (e.g. 4x RTX 3050 on PCIe switch). `PcieLink` enriched with `via_switch`, `hops`, `contention_factor`. |
+| Deprecated primal-name APIs (~23 production sites) | `primals::TOADSTOOL` → `primal_identity::PRIMAL_NAME` (7 files). `primals::BEARDOG` → `capabilities::CRYPTO` (5 files). `primals::SONGBIRD` → `capabilities::COORDINATION` (2 files). `primals::NESTGATE` → `capabilities::STORAGE` (2 files). `EnvironmentConfig` deprecated fields → direct env vars (2 files). All `#[allow(deprecated)]` removed from migrated sites. |
+| Dead code without justification (~47 instances) | All `#[allow(dead_code)]` upgraded to `#[allow(dead_code, reason = "...")]` with explicit justification. Categories: hardware register definitions (VFIO, Akida), kernel ABI structs, serde-required fields, future-phase placeholders, DRM modesetting pipeline. |
+| Ignored tests without strategy (~111 tests) | `slow-tests` feature flag for conditional execution across `auto_config`, `cli`, `testing` crates. `gpu_guards` module for safe wgpu test skipping on NVIDIA proprietary drivers (SIGSEGV). Test ignore reasons upgraded from bare `#[ignore]` to `#[cfg_attr(not(feature = "slow-tests"), ignore = "reason")]`. |
+| coralReef single-device limitation | `MultiDeviceCompileRequest`, `DeviceTarget`, `MultiDeviceCompileResponse` types. `compile_wgsl` evolved with `target_device` parameter. New `compile_wgsl_multi` method. `shader.compile.wgsl.multi` JSON-RPC endpoint. Per-GPU ISA optimization for heterogeneous arrays. |
+| Topology-unaware workload placement | `MultiGpuPlacement` in `WorkloadRouter` — evaluates GPU combinations for shared PCIe switches, minimizes hop count, maximizes effective interconnect bandwidth. |
+
+## Recently Resolved (S141 — Deep Debt Evolution & Pedantic Sweep — Mar 10, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| Clippy pedantic `--all-targets` | 120+ fixes across 10 crates. Now passes `--all-targets` including test code. All `#[expect(..., reason = "...")]` pattern. |
+| Sovereignty: hardcoded primal names in science handlers | `deploy_graph_status` → runtime socket discovery. `ecology_offload` → capability-based. `"barracuda::*"` → `capabilities::*`. Shader pipeline → `capabilities::SHADER_COMPILE_NATIVE`. |
+| Zero-copy: `Vec<u8>` in GPU types | 6 types evolved to `bytes::Bytes` (zero-copy clone via refcount): `ComputeBuffer`, `UniversalKernel::Binary`, `WorkloadResult`, `CompiledKernel`, `KernelInput`, `KernelOutput`. |
+| SPDX: examples | ✅ `examples/real_gpu_pool.rs` aligned to workspace license (S158; **AGPL-3.0-only** S161). |
+| Broken doc link | `streaming_dispatch.rs:150` → `Self::record_dispatch_with_progress`. |
+| Flaky test | `test_concurrent_resource_monitoring_events` — subscribe-before-start barrier pattern. |
+| Stale doc references | `QUICK_REFERENCE.md`, neuromorphic READMEs, `NAK_DEFICIENCIES.md`, CI paths cleaned. |
+
+## Recently Resolved (S138 — Deep Debt Audit & Evolution — Mar 9, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| `cargo fmt` 21 diffs | All 13 files formatted (sysmon, cli, server, security, gpu) |
+| Clippy `-D warnings` fail | `toadstool-sysmon` missing Cargo metadata (repository, readme, keywords, categories) added. Unused `ServiceStatus` import removed. All 44 crates now pass `clippy -D warnings`. |
+| License alignment | Per wateringHole: 1,687 SPDX headers (S138); 47 files (S158b). **Canonical license (S161): AGPL-3.0-only** — 1,901 SPDX + root `Cargo.toml`. `deny.toml` updated. |
+| Placeholder URLs | `your-org` → `ecoPrimals` in root Cargo.toml. 33 crates with divergent repository URLs consolidated to `repository.workspace = true`. |
+| Hardcoded primal names | `core/config/constants::primals` and `cli/templates/constants::service_names` evolved to re-export from `interned_strings::primals`. `capability_helpers`, `graph_node`, `beardog/discovery`, `nestgate/client`, `distributed/adapters` evolved to interned constants. |
+| Production unwrap() audit | Confirmed CLEAN: all 2,044 unwrap() calls are in test code, doc examples, or testing helpers. Zero production unwraps. |
+| `#![allow(...)]` tightening | 62 allow entries removed across 7 crates (auto_config 14→5, client 13→1, runtime/wasm 24→5, runtime/container 19→5, monitoring, analytics, performance). |
+| Clone reduction | 19 unnecessary `.clone()` calls removed across 4 files (borrow, move-instead-of-clone patterns). |
+| Unsafe code audit | Confirmed: all ~70 unsafe blocks in hardware drivers only (akida MMIO/VFIO, V4L2, GPU memory), all `// SAFETY:` documented. 36+ crates have `#![deny(unsafe_code)]`. |
+| Flaky test fix | `discover_from_config_invalid_toml_returns_none` CWD race condition fixed with shared `Mutex<()>` guard. |
+| Coverage expansion | +126 new tests: sysmon 53 (cpu, disk, error, loadavg, memory, network, process parsers), science handler 38, primal discovery 14, security_client 10, mdns 4, integrator 5, unibin 2. |
+| llvm-cov verified | ~86% line coverage (121K production lines, S147). 20,015 tests. |
+
+## Recently Resolved (S137 — sysinfo Eliminated / ecoBin v3.0 — Mar 9, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| sysinfo C dep (15 transitive crates → libc) | Replaced with `toadstool-sysmon` — pure Rust `/proc` parsing + `rustix` `statvfs`. 22+ call sites migrated across 18 files in 8 crates. 20 tests. |
+| `caps` dead dep (libc) | Removed from security/{policies,sandbox} Cargo.toml — never imported in code. |
+| `console` dead dep (libc) | Removed from cli/Cargo.toml — never imported; comes transitively via `indicatif`. |
+| Cross-compile CI | New `cross-compile` job: `cargo check --target aarch64-unknown-linux-gnu` + `armv7-unknown-linux-gnueabihf` without musl-tools. |
+| ecoBin v3.0 | First primal certified. Pattern: `/proc` + `rustix` eliminates infrastructure C. Remaining libc is ecosystem-transitive only (mio, tokio, wgpu). |
+
+## Recently Resolved (S134 — Node Atomic / BearDog Crypto Delegation — Mar 8, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| secure_enclave crypto deps | Removed unused `aes-gcm` and `getrandom`. Encryption/decryption delegated to BearDog via Node Atomic pattern. `blake3` retained for local audit hashing. |
+| `SoftwareHsmProvider` in production | Gated behind `dev-crypto` feature. Production builds enforce BearDog via `SecurityProvider` trait. `testing` feature auto-enables `dev-crypto`. |
+| `aes-gcm` always-on dep | Now optional (`dep:aes-gcm`) in distributed crate — only linked with `dev-crypto` feature. |
+| Duplicate module conflicts | `ecosystem/management.rs` (832L) and `executor/lifecycle_ops.rs` (853L) deleted — directory modules already in place. |
+| lifecycle_ops >800L | Refactored into `start.rs` (288L) + `stop.rs` (111L) + `tests.rs` (445L). Stale imports cleaned from `executor/mod.rs`. |
+| `notify` unused dep | Removed from `core/config` Cargo.toml (was declared but never used in code). |
+| Hardcoded magic numbers | wgpu_backend: 12 named constants. distributed/resources: 3 named constants. load_balancer: 2 named constants. |
+| Doc comment HTML warnings | 3 unescaped `Arc<str>` in doc comments → backtick-escaped. 1 broken intra-doc link fixed. |
+| Unsafe volatile MMIO | New `VolatileSlice` safe abstraction in akida-driver. `mmap.rs` and `mmio.rs` evolved to use safe API. |
+| Property-based tests | Added proptest for `ResourceAllocation`, `BackoffStrategy`, `NetworkConfig`, `RuntimeType`, `JsonRpcRequest`, `JsonRpcResponse`. |
+
+## Recently Resolved (S133 — Mar 8, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| Ada Lovelace reclassification | GPU adapter classification updated for Ada architecture |
+| f64_zeros_risk | f64 shared-memory zeros risk tracking and mitigation |
+| fused_ops_healthy() | Fused operations health check added |
+| 14 ecology.* methods | New ecology domain JSON-RPC methods for ecosystem integration |
+| NUCLEUS discovery | NUCLEUS capability discovery and routing |
+| deploy graph routing | Deploy graph routing and workload placement |
+| 20 semantic methods | Semantic method registry expanded 71→91 |
+
+## Recently Resolved (S132 Deep Debt Execution — Mar 8, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| `#[allow]` → `#[expect]` completion | 60+ production `#[allow]` attributes migrated to `#[expect(lint, reason)]`. 47 stale/unfulfilled expectations discovered and removed. 12 redundant `#[allow(deprecated)]` removed from test module. |
+| Wildcard re-exports (D-WC) | 4 high-traffic crates narrowed: `constants/mod.rs`, `distributed/lib.rs`, `ipc/mod.rs`, `universal_adapter/mod.rs`. All remaining wildcards justified (15+ items all used, or private submodule). |
+| Arc\<RwLock\> contention bugs | 5 bugs fixed: `gpu/scheduler.rs` (2 — lock held across await), `memory_pressure.rs` (callbacks held across await), `native/lib.rs` (process kill across await), `monitoring/lib.rs` (measurement across await). |
+| Hot-path `.clone()` → Arc | `cross_gate` gate IDs → `Arc<str>`, `unibin/capabilities` → `Vec<Arc<str>>`, `coordinator_executor.service_id` → `Arc<str>`. Deferred: `WorkloadResult` Arc wrap (cascading API changes). |
+| Arduino stub evolution | `platforms/arduino.rs` stub replaced with `read_serial_output()` method using proper serial timeout and buffered collection. |
+| Hardcoding evolution | `integrator_impl.rs` `"toadstool"` → `PRIMAL_NAME` constant. `byob_impl` stale cast suppressions removed. |
+| Coverage expansion | +33 tests: V4L2 frame protocol/format/buffer (15), VFIO DMA alignment/IOVA (9), testing infrastructure (9). |
+| `memory_pressure` callbacks | Evolved from `Box<dyn Callback>` to `Arc<dyn Callback>` — enables lock-free callback invocation without holding RwLock across await. |
+| `#[expect]` stale suppression audit | 47 `#[expect(clippy::float_cmp)]` removed where lint doesn't fire. Module-level `#[allow]` used instead where tests need float comparison but clippy doesn't flag the specific patterns. |
+
+## Recently Resolved (S131+ Spring Sync + Deep Debt — Mar 7, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| `#[allow]` → `#[expect]` evolution | Production lint suppressions evolved to `#[expect(lint, reason = "...")]` where possible. **3 stale suppressions discovered and removed** (`cast_sign_loss` that didn't fire, `cast_possible_truncation` on lossless cast, `dead_code` on used field). `dead_code` on struct fields kept as `#[allow]` (fires in lib but not lib test). |
+| Spring pin update | All 5 springs pinned to latest: groundSpring V96, neuralSpring V89/S131, wetSpring V97e, airSpring V0.7.3, hotSpring v0.6.19 |
+| SCS-CN/Stewart/Blaney-Criddle absorption confirmed | All 6 local airSpring ops absorbed upstream into `BatchedElementwiseF64` ops 14-19 |
+| `science.*` IPC namespace resolved | toadStool is canonical proxy; springs may also call barraCuda directly |
+| coralReef E2E AMD dispatch noted | First sovereign GPU dispatch on AMD RX 6950 XT (coralReef Phase 10/Iter 10) |
+| `SubstrateCapabilityKind::Fft` confirmed | Already present since S96; groundSpring V96 request fulfilled |
+
+## Recently Resolved (S130+ Deep Debt — Mar 7, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| Clippy pedantic in CI | Added `clippy::pedantic` run to `ci.yml`. Two-step: pedantic check (default features) + all-features check |
+| Unsafe audit | All ~70+ blocks justified (V4L2, VFIO, GPU FFI, aligned alloc, secure enclave). No safe alternatives |
+| Dependency audit | **Zero always-on C/FFI deps** (sysinfo eliminated S137, notify removed S134). `aes-gcm` optional (`dev-crypto`). Remaining libc is ecosystem transitive (mio, tokio). |
+| Hardcoding evolution | `integrator_impl.rs` primal names evolved from string literals to `well_known::*` constants |
+| `#[allow]` audit | All 9 production `#[allow]` justified; 6 missing justification comments added |
+| Clone audit | 14 hot-path patterns documented. Arc evolution opportunities tracked in DEBT |
+| **Clone→Arc evolution (Mar 8, 2026)** | **4 patterns evolved**: (1) cross_gate: `gate_id` → `Arc<str>` in GateGpuInfo, RoutingDecision, JobRouter. (2) unibin/capabilities: static strings → `Arc<str>`, return `Vec<Arc<str>>`. (3) coordinator_executor: `service_id` → `Arc<str>`. (4) tarpc_server: version already `Arc<str>`. **Deferred** (cascade 10+ files): WorkloadResult/ComputeCapabilities in Arc — protocol types in `tarpc_service.rs`; would require trait/API changes. |
+| File size audit | No production file exceeds 1000L. 14 files >800L are all tests/examples |
+| Coverage expansion | 83.28% → 83.89% (240 new tests across 20 files). 19,777 tests, 0 failures |
+| Flaky chaos test | `test_recovery_under_chaos` retry budget increased (10 → 50) to prevent spurious failures |
+| Clippy pedantic workspace-wide | 12 iterative auto-fix passes + manual corrections. 0 errors, 0 warnings |
+| Corrupted test attributes | 3 CLI test files with sed-corrupted `#[tokio::test]` attributes — repaired |
+
+## Recently Resolved (S130 — Mar 7, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| `shader.compile.*` stubs | Evolved to real coralReef proxy handlers with capability-based discovery and naga fallback. `CoralReefClient` discovers coralReef via env vars → XDG manifest → socket |
+| Cross-spring provenance tracking | `cross_spring_provenance.rs` with 17+ documented flows, `cross_spring_matrix()`, `provenance_json()`. New `toadstool.provenance` JSON-RPC method |
+| SHADER_COMPILER capability | Added to `capability_fallback` module (port 8090) alongside existing capabilities |
+
+## Recently Resolved (S129 — Mar 7, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| C dependency debt (`flate2`, `procfs`) | `flate2` switched to `rust_backend`; `procfs` disabled default features; eliminated `miniz-sys` transitive C dep |
+| Hardcoded primal ports | `capability_fallback` module: `COORDINATION`/`SECURITY`/`STORAGE`/`PLATFORM`/`ECOSYSTEM`. `resolve_capability_or_legacy_port()` for graceful migration |
+| Hardcoded primal discovery URLs | `primal_discovery_complete` now supports `TOADSTOOL_COORDINATION_URL` alongside legacy `SONGBIRD_URL` |
+| God files (5 over 800 lines) | `ipc/server.rs` 987→428, `container/lib.rs` 981→582, `ecosystem.rs` 963→556, `handler/mod.rs` 832→610, `nestgate/client.rs` 824→555 |
+| BYOB API double-`with_state` | `ByobApi::router(self)` vs `ByobApi::routes()` — clean state ownership |
+| Incorrect "Pure Rust" comments | Fixed `sysinfo` (uses libc/FFI), `drm`/`evdev` (kernel FFI) descriptions |
+| Coverage tests (~200+ new) | 5 batches across sub-50%, 50-70%, 70-85% files. 19,109 tests passing |
+| Unsafe audit | All unsafe in kernel/FFI/hardware code — no safe replacements possible |
+| Generated artifacts in git | Removed `actual_gpu_validation.json`, `pipeline_validation_actual_hardware.json` |
+| `toadstool-testing` dep in examples | Removed unused dependency |
+
+## Recently Resolved (S128 — Mar 6, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| f64 shared-memory bug tracking | `f64_shared_memory_reliable: bool` on `GpuAdapterInfo` — groundSpring V84-V85 discovered naga/SPIR-V f64 shared-memory reductions return zeros on all GPUs |
+| Sovereign binary tracking | `sovereign_binary_capable: bool` on `HardwareFingerprint` — tracks coralDriver readiness |
+| f64 precision routing | `PrecisionRoutingAdvice` enum + `precision_routing()` — single API for callers (F64Native/F64NativeNoSharedMem/Df64Only/F32Only) |
+| Shader compile IPC | 4 `shader.compile.*` methods (wgsl, spirv, status, capabilities) — coralReef pipeline preparation |
+| Hardcoded capability lists | `discover_capabilities` now dynamically built from `SemanticMethodRegistry`; `science.gpu.capabilities` backends runtime-probed |
+| Architecture stubs | `common::auth` (TrustLevel, CapabilityToken) and `common::scheduling` (SchedulingPriority, PlacementConstraint, SchedulingDecision) — real typed implementations with tests |
+
+## Recently Resolved (S95–S97 — Mar 6, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| Sovereign pipeline infrastructure | `HardwareFingerprint`, `is_sovereign_capable()`, `safe_allocation_limit` (NVK PTE guard), 12-variant `SubstrateCapabilityKind` |
+| `SubstrateType` expansion | 4→8 variants: IntegratedGpu, Npu, Tpu, Fpga, Dsp, Quantum (metalForge alignment) |
+| God file splits (5) | `dispatch.rs` (1252→7 modules), `detection.rs` (1004→3), `engine.rs` (1098→2), `protocols/lib.rs` (985→2), `specialized_templates.rs` (924→4) |
+| `crates/api/` orphan | ByobApi extracted to `container/src/byob_routes.rs`; api crate no longer a dependency |
+| V4L2 `// SAFETY:` documentation | All `unsafe` blocks in `v4l2/device.rs` documented with invariants |
+| Hardcoded discovery IP | `0.0.0.0` → `TOADSTOOL_DISCOVERY_BIND_ADDR` env var |
+| Root `tests/` debris | Stale test stubs removed; spec docs fossilized to `ecoPrimals/fossil/` |
+| Stale completion checklists | Removed trailing `✅ COMPLETE` blocks from 11 files |
+| `management/resources` re-added | Real `ResourceManager` (was placeholder removed in S94b; evolved to `toadstool-sysmon` in S137) |
+| Clippy pedantic | **Full workspace pedantic clean**: `cargo clippy --workspace --all-targets -- -D warnings -W clippy::pedantic` passes with 0 errors, 0 warnings (S130+) |
+
+## Recently Resolved (Deep Debt Execution — Mar 5, 2026)
+
+| Item | Resolution |
+|------|-----------|
+| Hardware Transport wiring | JSON-RPC `transport.discover/list/route` + CLI `toadstool transport discover/list/status` |
+| Pixel format mismatch | CaptureTransport `AB24` → `AR24` to match DisplayTransport's `Argb8888` |
+| Double-buffer alternation | `DisplayTransport` now alternates buffers via `write_idx ^= 1` after each flip |
+| Detection stubs (11) | CPU, memory, distro, GPU, OpenCL, ROCm, neuromorphic, edge/IoT → real /proc + command parsing |
+| `security.rs` god file (771L) | Smart-refactored → `security/` with types.rs, policy.rs, context.rs, provider.rs |
+| `config_utils/mod.rs` god file (777L) | Smart-refactored → paths.rs, network.rs, environment.rs, defaults.rs |
+| `FrameworkHandle::Placeholder` | → `FrameworkHandle::Unavailable { name, reason }` with explicit context |
+| Hardcoded primal names (35+) | Evolved to `well_known::*` constants across primal_sockets, adapters, templates |
+| Production `unwrap()` (frame protocol) | Replaced with direct array indexing in `decode_frame` |
+| `management/resources` placeholder | Evolved to real `ResourceManager` (CPU, memory, disk tracking; sysinfo → `toadstool-sysmon` S137) |
+| `collect_biome_status` stub | Real runtime directory scanning for socket/PID files |
+| `#![allow(clippy::unused_async)]` | Removed crate-level suppression from distributed (zero warnings without it) |
+| Dead code (15 fields) | Prefixed with `_`; 3 functions gated to `#[cfg(test)]` |
+| Idiomatic Rust patterns | `div_ceil`, `is_some_and`, `is_ok_and`; rust-version 1.80→1.82 |
+
+## Recently Resolved (S94 — Deep Debt Execution + Spring Absorption)
+
+| Item | Resolution |
+|------|-----------|
+| Dead barracuda dependency | Removed from `core/toadstool/Cargo.toml` — zero imports found; barracuda is a peer primal, discovered at runtime via capability-based IPC |
+| Embedded `crates/barracuda/` (15MB) | Moved to `ecoPrimals/fossil/toadStool/barracuda-fossil-S94b/` (S94b) |
+| `manual_jsonrpc` module | Deleted entirely (8 files + integration tests). All capabilities ported to `pure_jsonrpc`. Doc references updated. |
+| `vfio.rs` god file (971L) | Smart-refactored into `vfio/` directory: `types.rs` (kernel ABI), `ioctl.rs` (safe wrappers), `dma.rs` (DmaBuffer), `mod.rs` (backend integration) |
+| Production panics/unwraps | Audited — all panics and unwraps are in `#[cfg(test)]` code; production code is clean |
+| Sovereignty audit | `get_socket_path_for_capability()` is canonical; deprecated name-based APIs preserved for fallback only |
+| All files < 1000 lines | Largest: 936 (test file). All production code well under limit. |
+| **D-NPU: NpuDispatch trait** | `toadstool-core::npu_dispatch` — generic `NpuDispatch` trait + `AkidaNpuDispatch` adapter + `NpuModelHandle`. Vendor-agnostic, capability-based, zero-copy input (`Cow`). |
+| **NpuParameterController trait** | `toadstool-core::npu_controller` — generic NPU-driven parameter tuning abstraction (absorbed from hotSpring). `ParameterSuggestion<P>`, `SafetyClamp<P>`, `SuggestionSource`, `ControllerError`. |
+| **GpuAdapterInfo** | `toadstool-runtime-universal::GpuAdapterInfo` — exposes driver name, vendor/device ID, f64 support, workgroup limits for barraCuda's `GpuDriverProfile`. |
+| **Multi-adapter GPU selection** | `TOADSTOOL_GPU_ADAPTER` env var: comma-separated fallback (index, name substring, "auto"). Absorbed from hotSpring's `adapter.rs`. |
+| **NestGate production mock → real RPC** | `store_artifact`/`retrieve_artifact` evolved from hardcoded stubs to real JSON-RPC calls (`storage.artifact.store`/`storage.artifact.retrieve`) with graceful fallback. |
+| **Placeholder crate removed** | `management/resources` excluded from workspace — no implementation, was polluting build graph. |
+| **D-SOV: Sovereignty migration** | All 7 production callers of `get_socket_path_for_service` migrated to `get_socket_path_for_capability()`. CLI filesystem/socket discovery uses capability names directly. Deprecated APIs retained for backward compatibility. |
+| **Hardcoded ports → config constants** | CLI `8080` → `ConfigUtils::get_toadstool_port()`, `9090` → `ports::toadstool::METRICS`. Network policy port reads from config. |
+| **integration-tests barracuda dep** | Made optional (zero imports found in crate). Workspace builds without barraCuda present. |
+| Build verification | `cargo fmt` ✅ `cargo clippy -D warnings` ✅ `cargo doc` ✅ `cargo test` ✅ (all pass, 0 fail) |
+
+## Recently Resolved (S87)
+
+| Item | Resolution |
+|------|-----------|
+| TODO(afit) migration | 75 instances across 52 files → NOTE(async-dyn); reclassified from debt to conscious architectural decision (async-trait required for dyn traits in Rust 1.92) |
+| gpu_helpers.rs | 663 lines → 3 cohesive submodules (buffers.rs, bind_group_layouts.rs, pipelines.rs) |
+| Unsafe code audit | All ~60+ unsafe sites across barracuda + runtime/gpu documented with SAFETY comments; all verified necessary |
+| Hardware verification tests | 3 pre-existing failures fixed (kernel router threshold, cross-vendor adapter feature detection); 13/13 pass |
+| Hotspring fault tests | 6 pre-existing failures fixed — input validation (LinearMixer, Gradient1D), relaxed GPU NaN/Infinity assertions, device capability checks |
+| FHE shader arithmetic | u64_mod_simple rewritten in fhe_ntt.wgsl + fhe_intt.wgsl; mod_mul fixed in fhe_pointwise_mul.wgsl; 19 FHE tests pass |
+| MatMul/FHE validation | Inner-dimension validation in MatMul::execute(); minimum degree ≥ 2 in FheNtt::new() |
+| FHE chaos test | Random moduli constrained to NTT-friendly primes (12289, 65537) |
+| Device-lost recovery | BarracudaError::is_device_lost() + with_device_retry test helper |
+
+## Recently Resolved (S84–S86)
+
+| Item | Resolution |
+|------|-----------|
+| ComputeDispatch 111→144 | 33 ops migrated across 3 sessions: 9 (S84: losses + matmul + gemm) + 12 (S85: metrics + ML core) + 12 (S86: math + tensor ops + losses) |
+| hydrology.rs god file | Smart-refactored 690L → hydrology/ directory (mod.rs ~310 + gpu.rs ~280) |
+| experimental.rs stub | Evolved to real FPGA/neuromorphic/quantum probes with env/device-path detection |
+| frameworks.rs echo | Placeholder "echo input" → proper error with migration guidance |
+| wgpu_backend.rs magic numbers | `num_units: 1000`, `memory_bandwidth: 500GB/s`, `optimal_batch_size: 10000` → real `device.limits()` queries |
+| deployment.rs stubs | 10 placeholder methods → capability-discovery documentation |
+| mDNS constants | Inline `"224.0.0.251"` + `5353` → named `MDNS_MULTICAST_ADDR` + `MDNS_PORT` |
+
+## Recently Resolved (S79–S80)
+
+| Item | Resolution |
+|------|-----------|
+| bingoCube Nautilus standalone absorption | `barracuda::nautilus` module — 7 files, 22 tests. Board, Evolution, Population, Readout, Shell, Brain. |
+| `ai.nautilus.*` JSON-RPC (8 methods) | status, observe, train, predict, screen, edges, shell.export, shell.import — feature-gated `nautilus` in CLI |
+| `BatchedEncoder` (fused pipeline) | Single `CommandEncoder` for multi-op GPU dispatches. `BatchedPassBuilder` API. 194 lines, 2 tests. |
+| `fused_mlp` | MLP forward pass via BatchedEncoder — single submit across layers |
+| Batch Nelder-Mead GPU | N independent optimizations in parallel, batched simplex shader ops |
+| `StatefulPipeline<S>` | Generic pipeline for day-over-day state tracking + `WaterBalanceState` |
+| `GpuDriverProfile` sin/cos F64 | Taylor-series preamble for NVK; `asin`/`acos` protected. 4 tests. |
+| `NeighborMode::PrecomputedBuffer` | 2D/3D/4D periodic lattice precomputation. 6 tests. |
+| `BatchedMultinomialGpu` alignment | `cumulative_probs` + `seed` config (groundSpring V37) |
+| ComputeDispatch 76→95 | 19 ops migrated in 4 batches |
+| Socket resolution consolidation | 4 scattered call sites → `toadstool_common::primal_sockets` API |
+| ESN MultiHeadEsn + ExportedWeights | 36-head, 6 HeadGroup variants, head_disagreement(), spectral extensions |
+| `SparseGemmF64` confirmation | Already exists: CSR×dense SpMM + spmm_f64.wgsl |
+| IPC multi-transport confirmation | Already exists: Unix/Abstract/TCP in ipc/platform |
+
+## Recently Resolved (S78)
+
+| Item | Resolution |
+|------|-----------|
+| `libc` in akida-driver | Fully removed — migrated to `rustix` for all VFIO ioctls (vfio.rs, mmio.rs). Custom `VfioIoctlReturn`/`VfioIoctlPtr` safe wrappers. |
+| `legacy_primal_to_capabilities` / `legacy_primal_primary_capability` | Removed from primal_capabilities.rs (no callers). Module evolved to clean capability-to-primal reference mapping. |
+| 5 broken `ToadStoolError` doc links | Fixed in universal_adapter/mod.rs, discovery_integration.rs |
+| Wildcard re-exports | 7 more crates narrowed (sandbox, wasm, edge discovery/toolchain/comms/deployment). Total: 13. |
+
+## Recently Resolved (S77)
+
+| Item | Resolution |
+|------|-----------|
+| `cargo fmt` 340 diffs | Formatted entire workspace |
+| `cargo clippy` deprecated discovery | `discover_beardog_at`/`discover_nestgate_at` removed; tests evolved to `discover_service_by_capability` |
+| `cargo doc` private link | Fixed `select_with_preference` doc link in `unified.rs` |
+| e2e runtime nesting | `run_gpu_resilient_async` evolved to spawn dedicated tokio runtime (no more nested `block_on`) |
+| `batched_elementwise_f64.rs` (967L) | Smart-refactored into 4-module directory: op, cpu_ref, executor, mod |
+| `capabilities.rs` (912L) | Smart-refactored into 3-module directory: wgpu, device_info, mod |
+| `fhe_shader_unit_tests.rs` (1028L) | Smart-refactored into 8-file `tests/fhe/` directory: ntt, intt, pointwise, fast_poly_mul, error_handling, performance, helpers |
+| TCP security provider stub | Implemented `TcpSecurityProvider` with JSON-RPC 2.0 over TCP |
+| Performance prediction placeholder | Implemented EMA-based `PredictionModel` with confidence scoring |
+| Embedded programmer/emulator stubs | Evolved to proper `Err(not_supported(...))` returns |
+| CPU resource placeholder | Implemented real byte-mixing compute operation |
+| Hardcoded K8s/Docker ports | Configurable via `TOADSTOOL_DISCOVERY_HTTP_PORT` |
+| Unsafe code SAFETY docs | All 45 unsafe blocks documented with invariants and violation effects |
+| Zero-copy anti-patterns | All `cast_slice().to_vec()` verified necessary, documented with rationale |
+
+## Recently Resolved (S74–S75)
+
+| Item | Resolution |
+|------|-----------|
+| 6 god files >700 lines | primal_integration.rs (1,163L→5 modules), capability_provider.rs (746L→5 modules), primals/lib.rs (580L→7 modules), opencl_impl.rs (831L→6 modules), env_overrides.rs (726L→9 modules), os_layer/compat.rs (766L→7 modules) |
+| 3 god files from S74 | workload.rs (829L→2 modules), unified.rs (613L→3 modules), precision/mod.rs (816L→3 modules) |
+| Wildcard re-exports | `pub use *` narrowed in 6 high-traffic crates (toadstool, distributed, server, gpu, universal, orchestration) |
+| `pollster` dependency | Removed from barracuda, toadstool, universal (→ tokio_block_on) |
+| `serde_yaml` dependency | Migrated to `serde_yaml_ng` across workspace |
+| `async-trait` dependency | Migrated to native AFIT in 4 crates (performance, analytics, wasm, gpu) |
+| Dead evolved backends | 3 modules gated behind `#[cfg(test)]` in biomeos_integration |
+| Hardcoded primal names | Evolved to capability-based language in CLI/JSON-RPC/errors + type aliases |
+| Edge platform stubs | Raspberry Pi, industrial, microcontroller → genuine hardware probing |
+| Discovery stubs | mDNS, Kubernetes, Docker Compose, Registry → real capability-probing |
+| GPU test resilience (NVK) | 11 barracuda + 29 ml-inference + homomorphic tests wrapped with catch_unwind |
+| WgpuDevice::poll_safe() | Device-lost recovery via catch_unwind on poll paths |
+| TYPES_REFERENCE.md | Updated with Module Structure Reference (Section 7) |
+
+## Recently Resolved (S70–S75)
+
+| Item | Resolution |
+|------|-----------|
+| `primal_integration.rs` god file (1,163L) | Smart-refactored into 5 domain modules (capabilities, socket, discovery, tests) |
+| `capability_provider.rs` god file (746L) | Smart-refactored into 5 domain modules (error, serialize, discovery, provider) |
+| `primals/lib.rs` god file (580L) | Smart-refactored into 7 domain modules (types, service, health, messaging, manifest, manager) |
+| `opencl_impl.rs` god file (831L) | Smart-refactored into 6 domain modules (backend, resource, context, kernels, tests) |
+| `env_overrides.rs` god file (726L) | Smart-refactored into 9 domain modules (parse, app, network, resources, features, runtime, security, logging, tests) |
+| `os_layer/compat.rs` god file (766L) | Smart-refactored into 7 domain modules (trait_def, linux, windows, macos, legacy, tests) |
+| Wildcard `pub use *` re-exports | Narrowed to explicit re-exports in 6 high-traffic crates |
+| `pollster` dependency | Removed from barracuda, toadstool, universal — replaced with tokio-native |
+| `serde_yaml` dependency | Replaced with maintained `serde_yaml_ng` across workspace |
+| `async-trait` in 4 crates | Migrated to native AFIT (performance, analytics, wasm, gpu) |
+| Evolved backends dead code | Gated behind `#[cfg(test)]` (agent, auth, storage backends) |
+| Hardcoded primal names in CLI/UI | Capability-based language: "PKI security service", "Orchestration service", "Storage capability" |
+| `AuthResponse` stub | Formalized `AuthResponse::standalone()` with `is_standalone()` |
+| Edge platform stubs | Genuine hardware probing (Raspberry Pi, industrial, microcontroller) |
+| Discovery stubs | Real mDNS/k8s/docker/registry capability probing |
+| GPU test resilience | 40+ test files wrapped with `catch_unwind` for NVK driver panics |
+| `WgpuDevice::poll()` panics | `poll_safe()` catches panics, sets device lost, returns `Err` |
+| Doctest compilation failures | Fixed across barracuda ops and ml-inference showcase |
+| `workload.rs` god file (829L) | Smart-refactored into 2 domain modules (types extracted) |
+| `unified.rs` god file (613L) | Smart-refactored into 3 domain modules (device_types, routing, capabilities extended) |
+| `precision/mod.rs` god file (816L) | Smart-refactored into 3 domain modules (compiler, polyfill) |
+
+### Resolved (S70–S71)
+
+| Item | Resolution |
+|------|-----------|
+| 4 orphaned shader constants | HMM_FORWARD_LOG_F32/F64, BOOTSTRAP_MEAN_F64, HISTOGRAM — all wired to GPU dispatch |
+| 3 CPU-only primitives → GPU | kimura_fixation, jackknife_mean, hargreaves_batch — GPU shaders + Rust dispatch |
+| Hardcoded primal strings | 6 production files evolved to `primals::*` constants |
+| jsonrpc_server.rs >900 lines | Refactored 904→628 via shared test helper |
+| network_config/types.rs >800 lines | Split 859→7 domain submodules |
+| builder.rs >1000 risk | Smart-refactored 975→mod.rs (129) + profiler.rs (531) + substrate.rs (338) |
+| EcosystemCaller dead code | Deleted entirely (deprecated since 2.0.0, zero references) |
+| Monitoring stub collectors | Evolved to real metrics (health thresholds, session tracking; sysinfo → `toadstool-sysmon` S137) |
+| NestGate connect placeholder | Evolved to `primal_sockets::get_socket_path_for_service()` |
+| Sovereignty: port 8084 | `toadstool_config::ports::daemon_port()` — configurable, zero hardcoded |
+| Sovereignty: songbird discovery | `"mdns"` capability-based default (was hardcoded `"songbird"`) |
+| Sovereignty: adapter string-matching | Universal `SongbirdAdapter` for all JSON-RPC endpoints (capability-based) |
+| Monitoring >1000 lines | Split `lib.rs` 1071→679 lines + process.rs + thresholds.rs + platform.rs |
+| UniversalAdapter stub | Evolved to validate runtime hints, check adapter state, inject default timeout |
+| 7 new WGSL shaders | gelu_df64, sigmoid_df64, softmax_df64, layer_norm_df64, sdpa_df64, brent_f64, seasonal_pipeline |
+| 4 batched_elementwise ops | SensorCalibration, HargreavesEt0, KcClimateAdjust, DualKcKe (from airSpring) |
+| SymmetrizeGpu/LaplacianGpu | Previously unwired shaders → proper GPU pipeline executors |
+| 3 stats modules | evolution (kimura_fixation), jackknife (leave-one-out), fao56_et0, chao1_classic |
+| SimpleMLP | CPU MLP with JSON weight serde + forward inference |
+| Fp64Strategy::Concurrent | Dual-validation variant for running DF64 + native f64 side-by-side |
+| NVK max_buffer_size | `sanitize_max_buffer_size` caps absurd values to architectural limits |
+| preferred_workgroup_size | Architecture-aware 1D sizes (Volta 64, Ampere 256, RDNA 256) |
+| matmul_ref | Non-consuming matmul for recurrent architectures |
+| 15 production stubs | Primals client (real JSON-RPC), orchestrator deploy, coordinator cancel (CancellationToken), deprecated HTTP caller (returns error), edge platforms (proper errors) |
+| Test concurrency | All tests concurrent, zero `#[serial]`, zero fixed sleeps in non-chaos tests |
+| Environment safety | All `std::env::set_var` in tests → `temp_env` (8 files migrated) |
+| Test timeouts | Reduced defaults: 30s→5s, 120s→30s, 60s→20s, unit 5s→2s |
+| All doctests | Fixed across common, core, display, testing crates |
+| ChaosEngine metrics | `recovery_count` synced between SystemState and ChaosMetrics |
+| Error codes | `WORKLOAD_NOT_FOUND` for job queue (was METHOD_NOT_FOUND) |
+| Storage benchmark | Race condition fixed (unique nanos-based temp files) |
+| Nested runtime | MockTask drop panic eliminated (AtomicUsize replaces RwLock) |
+| +187 new tests | lifecycle, dispatch, jsonrpc, monitoring, nestgate, display IPC, daemon, config, barracuda stats/ops |
+| Real mDNS parser | Replaced placeholder `Ok(None)` in zero_config service discovery |
+| Barracuda unused_async | Crate-level `#![allow(clippy::unused_async)]` with documented justification |
+
+## Previously Resolved (S69++)
+
+| Item | Resolution |
+|------|-----------|
+| metalForge streaming pipeline | `PipelineBuilder` → `StreamingPipeline` (staging/pipeline.rs) |
+| manual_jsonrpc → pure_jsonrpc | Full migration — all handlers, Unix/TCP, unibin migrated |
+| 2 production stubs | biome.rs (real validation), container benchmark (runtime detection). gRPC + OpenCL **deleted S319**. |
+| 16 large files | Smart-refactored to domain modules (all < 1000 lines) |
+| 66 ComputeDispatch ops | 5 linalg + 15 special + 14 MD/bio + 7 reduce + 6 attention + 5 tensor + 3 index + 4 FFT + 7 misc (~9,000+ lines removed) |
+| NAK workgroup tuning | `workgroup_size_for_arch()` — Volta 64, Ada 256, RDNA 64, Intel Arc 128 |
+| Hardcoded IPs | 6 production files → named constants |
+| anyhow elimination | Fully eliminated from all ~30 workspace crates |
+| rust-version 1.75→1.80 | `std::sync::LazyLock` stable |
+| Dead code documented | All 18 unjustified `#[allow(dead_code)]` instances annotated |
+| +100 new tests | naga validation, untested modules, staging, pure_jsonrpc, distributed, monitoring |
+| Unsafe evolution | GPU memory bounds checks, SAFETY docs, `alloc_and_lock()` helper |
+| chrono elimination | 28 crates, 200+ files → `std::time` |
+| Unsafe 47→45 | `BorrowedFd` → safe `AsFd` in akida-driver |
+
+## Previously Resolved
+
+Full session-by-session resolution history is in [CHANGELOG.md](CHANGELOG.md).
+
+Key milestones:
+- **S68**: Dual-layer universal precision (`op_preamble` + `df64_rewrite`), 122 shader tests
+- **S66**: Cross-spring absorption wave (airSpring V009 + groundSpring V7), 707 shaders classified
+- **S61**: Sovereign Compiler Phase 4 (naga-IR FMA fusion, DCE, SPIR-V passthrough)
+- **S60**: DF64 FMA optimization (`two_prod` Dekker→`fma`), DF64 transcendentals, 4 force shaders all-DF64
+- **S50**: Coverage push 73%→84%, hardcoded ports/URLs eliminated, mock evolution, cargo-deny
+- **S25**: GPU FFT f64 validation, error system deep debt
+- **S21**: wetSpring bio GPU primitives (Smith-Waterman, Gillespie SSA, decision tree, Felsenstein)
+- **S14-20**: neuralSpring 11-shortcoming absorption, TensorSession ML ops, chrono/futures/dashmap eliminated
+- **S5-13**: Coverage sprints, sleep elimination, sovereign compiler phases 1-3
+
+---
+
+*Debt is tracked, not ignored. Each workaround has an evolution path.*
+*The goal is zero workarounds — vendor-agnostic, capability-based code.*
