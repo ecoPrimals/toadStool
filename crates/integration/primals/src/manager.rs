@@ -235,12 +235,8 @@ impl PrimalIntegrationManager {
                     statuses.insert(
                         name.clone(),
                         HealthStatus::sick(e.to_string())
-                            .with_check(HealthCheck {
-                                name: "system".to_string(),
-                                passed: false,
-                                message: Some(e.to_string()),
-                                latency_ms: Some(0),
-                            }),
+                            .with_detail("check", "system")
+                            .with_detail("error", &e.to_string()),
                     );
                 }
             }

@@ -123,7 +123,7 @@ pub struct PrimalDiscovery {
 // Canonical DiscoveryConfig from cellmembrane-types.
 // Local struct removed — was {cache_ttl, health_check_interval, fallbacks, enable_mdns}.
 // Canonical: {methods, interval_secs, timeout_secs, max_services, cache_enabled, cache_ttl_secs, retries, enable_ipv6, fallbacks}.
-pub use cellmembrane_types::DiscoveryConfig;
+pub use crate::infant_discovery::DiscoveryConfig;
 
 impl PrimalDiscovery {
     /// Create new discovery engine
