@@ -195,7 +195,7 @@ impl NpuModelHandle {
     }
 }
 
-// AkidaNpuDispatch adapter (bridges NpuBackend → NpuDispatch) lives in the
-// akida-driver crate under crates/neuromorphic/ — excluded from default workspace
-// because it requires rustChip/akida-chip (biomeGate-local, C5 blocker).
-// Build on biomeGate with: cargo build -p akida-driver
+// AkidaNpuDispatch adapter (bridges NpuBackend → NpuDispatch) lives in
+// crates/neuromorphic/akida-driver (feature `dispatch`).
+// Build: cargo build -p akida-driver --features dispatch
+// CLI:   cargo build -p toadstool-cli --features npu

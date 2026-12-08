@@ -355,6 +355,17 @@ pub enum Commands {
         action: DeviceCommand,
     },
 
+    /// Akida NPU management (setup, status, list, leverage).
+    ///
+    /// Requires the `npu` feature. Discovers `/dev/akida*` and bridges
+    /// through `AkidaNpuDispatch` onto toadStool's generic `NpuDispatch`.
+    #[cfg(feature = "npu")]
+    Npu {
+        /// Subcommand (setup, status, list, leverage)
+        #[command(subcommand)]
+        action: crate::commands::npu::NpuCommand,
+    },
+
     /// Sovereign driver rotation (warm handoff, tier classification).
     ///
     /// Drives the `sovereign.*` JSON-RPC methods against a running toadStool
