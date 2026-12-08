@@ -26,6 +26,9 @@ pub enum NpuCommand {
 
     /// Leverage path: open AkidaNpuDispatch and print live capabilities
     Leverage,
+
+    /// Evolve FootPrint membrane score: dispatch alive + spawn rustChip evolve util
+    Evolve,
 }
 
 /// Options for the `npu setup` subcommand
@@ -44,6 +47,7 @@ impl NpuCommand {
             Self::Status => show_status(),
             Self::List => list_devices(),
             Self::Leverage => leverage_dispatch(),
+            Self::Evolve => evolve_footprint(),
         }
     }
 }
@@ -174,6 +178,49 @@ fn leverage_dispatch() -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+fn evolve_footprint() -> Result<()> {
+    println!("🧬 toadStool npu evolve — FootPrint membrane score\n");
+
+    // Prove dispatch still alive, then hand off to rustChip evolve util (no new cron).
+    match AkidaNpuDispatch::discover_first() {
+        Ok(npu) => {
+            let info = npu.info();
+            println!(
+                "✅ {} · {} PEs · alive={}",
+                info.name,
+                info.processing_elements,
+                npu.is_alive()
+            );
+        }
+        Err(e) => {
+            println!("⚠️  dispatch: {e} (evolve script may still use KernelBackend)");
+        }
+    }
+
+    let candidates = [
+        std::env::var("AKIDA_EVOLVE_SCRIPT").ok(),
+        Some("/home/eastgate/Development/ecoPrimals/springs/rustChip/scripts/akida-footprint-evolve.sh".into()),
+        Some("../rustChip/scripts/akida-footprint-evolve.sh".into()),
+        Some("scripts/akida-footprint-evolve.sh".into()),
+    ];
+    let script = candidates.into_iter().flatten().find(|p| std::path::Path::new(p).is_file());
+    let Some(script) = script else {
+        return Err(crate::CliError::System(
+            "akida-footprint-evolve.sh not found — set AKIDA_EVOLVE_SCRIPT".into(),
+        ));
+    };
+
+    println!("→ {script}");
+    let status = std::process::Command::new("bash").arg(&script).status()?;
+    if !status.success() {
+        return Err(crate::CliError::System(format!(
+            "evolve script exited {status}"
+        )));
+    }
+    println!("\n✅ evolve complete — FootPrint absorbs /data/akida-footprint-pulse.json");
     Ok(())
 }
 
