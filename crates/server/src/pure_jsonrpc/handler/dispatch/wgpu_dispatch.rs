@@ -28,6 +28,7 @@ struct WgpuDispatchContext {
     adapter_index: usize,
     spirv_passthrough: bool,
     device_lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    device_error: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Selector for choosing which adapter to dispatch on.
@@ -261,7 +262,7 @@ async fn init_wgpu_at_index(target_idx: usize) -> Option<WgpuDispatchContext> {
     let info = adapter.get_info();
     let adapter_name = info.name.clone();
     let supported_features = adapter.features();
-    let spirv_passthrough =
+    let mut spirv_passthrough =
         supported_features.contains(wgpu::Features::EXPERIMENTAL_PASSTHROUGH_SHADERS);
     tracing::info!(
         adapter = %adapter_name,
@@ -281,26 +282,58 @@ async fn init_wgpu_at_index(target_idx: usize) -> Option<WgpuDispatchContext> {
             "EXPERIMENTAL_PASSTHROUGH_SHADERS not supported — wgpu dispatch will use naga/WGSL path"
         );
     }
+    // Consumer CUDA stacks usually stay in f32. Keep f64 on the device when the silicon has it.
+    if supported_features.contains(wgpu::Features::SHADER_F64) {
+        required_features |= wgpu::Features::SHADER_F64;
+    }
 
-    let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor {
-            label: Some("toadstool-wgpu-dispatch"),
-            required_features,
-            ..Default::default()
-        })
-        .await
-        .ok()?;
+    let device_desc = wgpu::DeviceDescriptor {
+        label: Some("toadstool-wgpu-dispatch"),
+        required_features,
+        ..Default::default()
+    };
+    let (device, queue) = match adapter.request_device(&device_desc).await {
+        Ok(pair) => pair,
+        Err(e) if spirv_passthrough => {
+            tracing::warn!(
+                adapter = %adapter_name,
+                error = %e,
+                "wgpu dispatch: SPIR-V passthrough device request failed — retrying on the WGSL path"
+            );
+            spirv_passthrough = false;
+            adapter
+                .request_device(&wgpu::DeviceDescriptor {
+                    label: Some("toadstool-wgpu-dispatch"),
+                    required_features: required_features
+                        & !wgpu::Features::EXPERIMENTAL_PASSTHROUGH_SHADERS,
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e2| {
+                    tracing::error!(adapter = %adapter_name, error = %e2, "wgpu dispatch: device request failed");
+                    e2
+                })
+                .ok()?
+        }
+        Err(e) => {
+            tracing::error!(adapter = %adapter_name, error = %e, "wgpu dispatch: device request failed");
+            return None;
+        }
+    };
 
     let device_lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let device_error = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let lost_flag = std::sync::Arc::clone(&device_lost);
+    let error_flag = std::sync::Arc::clone(&device_error);
 
     device.set_device_lost_callback(move |reason, msg| {
         tracing::error!(?reason, message = %msg, "wgpu device lost");
         lost_flag.store(true, std::sync::atomic::Ordering::SeqCst);
     });
 
-    device.on_uncaptured_error(std::sync::Arc::new(|error| {
+    device.on_uncaptured_error(std::sync::Arc::new(move |error| {
         tracing::error!(error = %error, "wgpu uncaptured device error");
+        error_flag.store(true, std::sync::atomic::Ordering::SeqCst);
     }));
 
     let _ = device.poll(wgpu::PollType::wait_indefinitely());
@@ -328,6 +361,7 @@ async fn init_wgpu_at_index(target_idx: usize) -> Option<WgpuDispatchContext> {
         adapter_index: target_idx,
         spirv_passthrough,
         device_lost,
+        device_error,
     })
 }
 
@@ -457,20 +491,28 @@ fn run_wgpu_dispatch(
     // Use an explicit PipelineLayout rather than relying on
     // pipeline.get_bind_group_layout() which panics if the pipeline is invalid
     // (fatal under panic=abort).
+    let binding_count = buffer_descs
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0)
+        .max(1);
+    let layout_entries: Vec<wgpu::BindGroupLayoutEntry> = (0..binding_count)
+        .map(|i| wgpu::BindGroupLayoutEntry {
+            binding: i as u32,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        })
+        .collect();
     let bind_group_layout = ctx
         .device
         .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("toadstool_wgpu_bgl"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: false },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
+            entries: &layout_entries,
         });
 
     let pipeline_layout = ctx
@@ -496,6 +538,9 @@ fn run_wgpu_dispatch(
     let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
     if ctx.device_lost.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("wgpu device lost during pipeline creation".into());
+    }
+    if ctx.device_error.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err("wgpu pipeline creation failed".into());
     }
 
     let buf_arr = buffer_descs.as_array();
@@ -536,11 +581,19 @@ fn run_wgpu_dispatch(
                 mapped_at_creation: false,
             });
 
-            if needs_upload
-                && let Some(data) = desc.get("data").and_then(serde_json::Value::as_array)
-            {
-                let bytes: Vec<u8> = data.iter().map(|v| v.as_u64().unwrap_or(0) as u8).collect();
-                ctx.queue.write_buffer(&gpu_buf, 0, &bytes);
+            if needs_upload {
+                let bytes: Option<Vec<u8>> = if let Some(data) =
+                    desc.get("data").and_then(serde_json::Value::as_array)
+                {
+                    Some(data.iter().map(|v| v.as_u64().unwrap_or(0) as u8).collect())
+                } else if let Some(b64) = desc.get("data_b64").and_then(serde_json::Value::as_str) {
+                    base64::engine::general_purpose::STANDARD.decode(b64).ok()
+                } else {
+                    None
+                };
+                if let Some(bytes) = bytes {
+                    ctx.queue.write_buffer(&gpu_buf, 0, &bytes);
+                }
             }
 
             let staging = if needs_readback {
@@ -597,6 +650,9 @@ fn run_wgpu_dispatch(
 
     if ctx.device_lost.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("wgpu device lost during dispatch".into());
+    }
+    if ctx.device_error.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err("wgpu dispatch validation failed".into());
     }
 
     let mut readback_results: Vec<serde_json::Value> = Vec::new();

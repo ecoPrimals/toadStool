@@ -8,7 +8,9 @@
 //! Includes pipeline dispatch (`compute.dispatch.pipeline.*`) for ordered
 //! multi-stage workloads with DAG-based dependency resolution.
 
+mod akida_launch;
 mod capabilities;
+mod cuda_launch;
 mod dag;
 #[cfg(target_os = "linux")]
 mod device;

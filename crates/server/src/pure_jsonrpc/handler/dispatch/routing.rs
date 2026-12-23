@@ -15,6 +15,16 @@ pub(super) fn resolve_dispatch_target<'a>(
         .get("dispatch_mode")
         .and_then(serde_json::Value::as_str);
 
+    if matches!(explicit_mode, Some("akida" | "npu")) {
+        let bdf = params
+            .get("bdf")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .or_else(crate::gpu_system::first_akida_bdf)
+            .unwrap_or_else(|| "akida0".to_string());
+        return Ok((bdf, Cow::Borrowed(explicit_mode.unwrap_or("akida"))));
+    }
+
     if let Some(bdf) = params.get("bdf").and_then(serde_json::Value::as_str) {
         let mode = if let Some(m) = explicit_mode {
             Cow::Borrowed(m)
@@ -33,6 +43,12 @@ pub(super) fn resolve_dispatch_target<'a>(
     }
 
     let gpus = toadstool_sysmon::discover_gpus();
+
+    // Windows and other hosts have no DRM sysfs. Local wgpu is the dispatch seat.
+    if gpus.is_empty() {
+        let mode = explicit_mode.map_or(Cow::Borrowed("wgpu"), Cow::Borrowed);
+        return Ok(("local-wgpu".to_string(), mode));
+    }
 
     let bdf = if let Some(vfio_gpu) = gpus.iter().find(|g| g.driver == "vfio-pci") {
         vfio_gpu.pci_slot.clone()

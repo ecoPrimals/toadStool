@@ -186,7 +186,13 @@ impl VisualizationClient {
     /// Whether a shader compiler was discovered and is reachable.
     pub async fn is_available(&self) -> bool {
         let guard = self.ensure_initialized().await;
-        guard.client.is_some()
+        if guard.client.is_some() {
+            return true;
+        }
+        crate::gpu_system::probe_loopback_primal("127.0.0.1:7794")
+            .get("healthy")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     }
 }
 

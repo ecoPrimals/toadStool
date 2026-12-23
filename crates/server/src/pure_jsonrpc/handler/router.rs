@@ -155,6 +155,16 @@ impl JsonRpcHandler {
 
             "gpu.query_info" | "gpu.info" => return core::gpu_info().await,
             "gpu.query_memory" | "gpu.memory" => return core::gpu_memory().await,
+            "device.list"
+            | "ember.list"
+            | "ember_list"
+            | "device.status"
+            | "ember.status"
+            | "ember_status"
+            | "compute.hardware.status"
+            | "hardware.status" => {
+                return Ok(crate::gpu_system::query_capability_inventory());
+            }
             #[cfg(target_os = "linux")]
             "gpu.query_telemetry" | "gpu.telemetry" => {
                 return self.hw_learn.gpu_telemetry(params).await;
@@ -270,12 +280,18 @@ impl JsonRpcHandler {
                     .await
             }
             "science_gpu_capabilities" => self.dispatch.dispatch_capabilities(params).await,
-            "science_npu_dispatch" => {
+            "science_npu_dispatch" | "science.npu.dispatch" => {
+                let mut owned = params.cloned().unwrap_or_else(|| serde_json::json!({}));
+                if owned.get("dispatch_mode").is_none() {
+                    owned["dispatch_mode"] = serde_json::json!("akida");
+                }
                 self.dispatch
-                    .dispatch_submit_with_context(params, ctx)
+                    .dispatch_submit_with_context(Some(&owned), ctx)
                     .await
             }
-            "science_npu_capabilities" => self.dispatch.dispatch_capabilities(params).await,
+            "science_npu_capabilities" | "science.npu.capabilities" => {
+                self.dispatch.dispatch_capabilities(params).await
+            }
             "science_substrate_discover" => self.workload.query_capabilities().await,
             "science_substrate_probe" => self.workload.query_capabilities().await,
             "inference_list_models" => self.resources.resources_estimate(params).await,

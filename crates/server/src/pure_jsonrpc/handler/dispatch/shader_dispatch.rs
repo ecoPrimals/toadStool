@@ -9,7 +9,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::DispatchHandler;
 use super::routing::resolve_dispatch_target;
-use super::submit_params::enforce_envelope;
+use super::submit_params::{enforce_envelope, resolve_buffers};
 use super::types::{DispatchJob, DispatchStatus};
 use crate::pure_jsonrpc::handler::method_gate::CallerContext;
 use crate::pure_jsonrpc::types::{JsonRpcError, JsonRpcErrorExt};
@@ -60,9 +60,12 @@ impl DispatchHandler {
         }
 
         let (bdf, dispatch_mode) = resolve_dispatch_target(p)?;
+        let npu_mode = super::akida_launch::is_npu_mode(dispatch_mode.as_ref());
 
-        self.pre_dispatch_resource_check(&bdf, Some(ctx), Some(p))
-            .await?;
+        if !npu_mode {
+            self.pre_dispatch_resource_check(&bdf, Some(ctx), Some(p))
+                .await?;
+        }
 
         #[cfg(target_os = "linux")]
         let thermal = super::super::hw_learn::check_thermal_for_bdf_pub(&bdf);
@@ -92,7 +95,7 @@ impl DispatchHandler {
                     [x, y, z]
                 });
 
-        let buffer_descs = p.get("buffers").cloned().unwrap_or(serde_json::json!([]));
+        let buffer_descs = resolve_buffers(p);
         let readback = p
             .get("readback")
             .and_then(serde_json::Value::as_bool)
@@ -130,7 +133,160 @@ impl DispatchHandler {
 
         self.dispatch_count.fetch_add(1, Ordering::Relaxed);
 
-        let needs_shader_service = matches!(&*dispatch_mode, "vfio" | "drm");
+        if npu_mode {
+            if !super::akida_launch::looks_like_fbz(&binary_bytes) {
+                return Ok(serde_json::json!({
+                    "domain": "compute.dispatch",
+                    "operation": "shader",
+                    "job_id": job_id,
+                    "status": "failed",
+                    "output": null,
+                    "error": "Akida dispatch needs a mapped .fbz model",
+                    "metadata": { "dispatch_mode": dispatch_mode.as_ref(), "binary_size": binary_bytes.len() },
+                }));
+            }
+            let input = super::cuda_launch::first_buffer_bytes(&buffer_descs).unwrap_or_default();
+            match super::akida_launch::launch_fbz(&binary_bytes, &input) {
+                Ok((readback_bytes, note)) => {
+                    let dispatch_ms = submit_instant.elapsed().as_millis() as u64;
+                    let b64 = base64::Engine::encode(
+                        &base64::engine::general_purpose::STANDARD,
+                        &readback_bytes,
+                    );
+                    let output = serde_json::json!({
+                        "dispatch_path": "akida",
+                        "status": "completed",
+                        "adapter": note,
+                        "buffers": [{ "size": readback_bytes.len(), "data_b64": b64 }],
+                    });
+                    {
+                        let mut jobs = self
+                            .jobs
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(job) = jobs.get_mut(&job_id) {
+                            job.status = DispatchStatus::Completed;
+                            job.result = Some(output.clone());
+                        }
+                    }
+                    return Ok(serde_json::json!({
+                        "domain": "compute.dispatch",
+                        "operation": "shader",
+                        "job_id": job_id,
+                        "status": "completed",
+                        "output": output,
+                        "error": null,
+                        "metadata": {
+                            "bdf": bdf,
+                            "dispatch_mode": dispatch_mode.as_ref(),
+                            "dispatch_ms": dispatch_ms,
+                        },
+                    }));
+                }
+                Err(e) => {
+                    {
+                        let mut jobs = self
+                            .jobs
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(job) = jobs.get_mut(&job_id) {
+                            job.status = DispatchStatus::Failed(e.clone());
+                        }
+                    }
+                    return Ok(serde_json::json!({
+                        "domain": "compute.dispatch",
+                        "operation": "shader",
+                        "job_id": job_id,
+                        "status": "failed",
+                        "output": null,
+                        "error": e,
+                        "metadata": { "dispatch_mode": dispatch_mode.as_ref() },
+                    }));
+                }
+            }
+        }
+
+        if dispatch_mode.as_ref() == "cuda" {
+            if !super::cuda_launch::looks_like_ptx(&binary_bytes) {
+                return Ok(serde_json::json!({
+                    "domain": "compute.dispatch",
+                    "operation": "shader",
+                    "job_id": job_id,
+                    "status": "failed",
+                    "output": null,
+                    "error": "CUDA dispatch needs coralReef PTX",
+                    "metadata": { "dispatch_mode": "cuda", "binary_size": binary_bytes.len() },
+                }));
+            }
+            let input = super::cuda_launch::first_buffer_bytes(&buffer_descs).unwrap_or_default();
+            let block = workgroup_size[0].max(1);
+            let grid = 1;
+            match super::cuda_launch::launch_ptx(&binary_bytes, &input, grid, block.min(1024)) {
+                Ok((readback_bytes, note)) => {
+                    let dispatch_ms = submit_instant.elapsed().as_millis() as u64;
+                    let b64 = base64::Engine::encode(
+                        &base64::engine::general_purpose::STANDARD,
+                        &readback_bytes,
+                    );
+                    let output = serde_json::json!({
+                        "dispatch_path": "cuda",
+                        "status": "completed",
+                        "adapter": note,
+                        "buffers": [{ "size": readback_bytes.len(), "data_b64": b64 }],
+                    });
+                    {
+                        let mut jobs = self
+                            .jobs
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(job) = jobs.get_mut(&job_id) {
+                            job.status = DispatchStatus::Completed;
+                            job.result = Some(output.clone());
+                        }
+                    }
+                    return Ok(serde_json::json!({
+                        "domain": "compute.dispatch",
+                        "operation": "shader",
+                        "job_id": job_id,
+                        "status": "completed",
+                        "output": output,
+                        "error": null,
+                        "metadata": {
+                            "bdf": bdf,
+                            "dispatch_mode": "cuda",
+                            "binary_size": binary_bytes.len(),
+                            "arch": source_arch,
+                            "thermal_checked": thermal_checked,
+                            "workgroup_size": workgroup_size,
+                            "readback": readback,
+                            "dispatch_ms": dispatch_ms,
+                        },
+                    }));
+                }
+                Err(e) => {
+                    {
+                        let mut jobs = self
+                            .jobs
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(job) = jobs.get_mut(&job_id) {
+                            job.status = DispatchStatus::Failed(e.clone());
+                        }
+                    }
+                    return Ok(serde_json::json!({
+                        "domain": "compute.dispatch",
+                        "operation": "shader",
+                        "job_id": job_id,
+                        "status": "failed",
+                        "output": null,
+                        "error": e,
+                        "metadata": { "dispatch_mode": "cuda", "binary_size": binary_bytes.len() },
+                    }));
+                }
+            }
+        }
+
+        let needs_shader_service = matches!(&*dispatch_mode, "vfio" | "drm" | "wgpu" | "passthrough");
 
         // Phase D: try local dispatch via cylinder before shader service IPC.
         #[cfg(target_os = "linux")]
@@ -272,7 +428,31 @@ impl DispatchHandler {
                         }));
                     }
                     Err(e) => {
-                        tracing::warn!(error = %e, "wgpu dispatch failed — falling through to shader service");
+                        tracing::warn!(error = %e, "wgpu dispatch failed");
+                        let mut jobs = self
+                            .jobs
+                            .write()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(job) = jobs.get_mut(&job_id) {
+                            job.status = DispatchStatus::Failed(e.clone());
+                        }
+                        return Ok(serde_json::json!({
+                            "domain": "compute.dispatch",
+                            "operation": "shader",
+                            "job_id": job_id,
+                            "status": "failed",
+                            "output": null,
+                            "error": e,
+                            "metadata": {
+                                "bdf": bdf,
+                                "dispatch_mode": "wgpu",
+                                "binary_size": binary_bytes.len(),
+                                "arch": source_arch,
+                                "thermal_checked": thermal_checked,
+                                "workgroup_size": workgroup_size,
+                                "readback": readback,
+                            },
+                        }));
                     }
                 }
             }

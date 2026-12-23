@@ -40,17 +40,6 @@ fn gpu_architecture(vendor: toadstool_sysmon::GpuVendor, device_id: u32) -> Opti
     }
 }
 
-/// Map wgpu vendor ID to architecture hint (best-effort without PCI device ID).
-#[cfg(feature = "gpu-discovery")]
-fn wgpu_vendor_arch(vendor_id: u32) -> Option<&'static str> {
-    match vendor_id {
-        0x10DE => Some("sm_unknown"),
-        0x1002 => Some("gcn"),
-        0x8086 => Some("xe"),
-        _ => None,
-    }
-}
-
 /// Vendor label from wgpu vendor ID.
 #[cfg(feature = "gpu-discovery")]
 fn wgpu_vendor_label(vendor_id: u32) -> &'static str {
@@ -68,7 +57,13 @@ impl DispatchHandler {
         &self,
         _params: Option<&serde_json::Value>,
     ) -> Result<serde_json::Value, JsonRpcError> {
-        let shader_service_available = self.shader_service.is_available().await;
+        let shader_service_available = self.shader_service.is_available().await
+            || crate::gpu_system::probe_loopback_primal("127.0.0.1:7794")
+                .get("healthy")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+        let math_peer = crate::gpu_system::probe_loopback_primal("127.0.0.1:7793");
+        let compiler_peer = crate::gpu_system::probe_loopback_primal("127.0.0.1:7794");
         let gpus = toadstool_sysmon::discover_gpus();
 
         let vfio_gpus: Vec<_> = gpus
@@ -119,7 +114,14 @@ impl DispatchHandler {
                 if let Some(arch) = entry
                     .get("vendor_id")
                     .and_then(serde_json::Value::as_u64)
-                    .and_then(|v| wgpu_vendor_arch(v as u32))
+                    .and_then(|v| {
+                        let device = entry
+                            .get("device_id")
+                            .and_then(serde_json::Value::as_str)
+                            .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+                            .unwrap_or(0);
+                        Some(crate::gpu_system::architecture_for_pci(v as u32, device))
+                    })
                     && !architectures.contains(&arch)
                 {
                     architectures.push(arch);
@@ -164,11 +166,19 @@ impl DispatchHandler {
             if !wgpu_gpus.is_empty() {
                 modes.push("wgpu");
             }
+            if super::cuda_launch::launcher_available() {
+                modes.push("cuda");
+            }
+            if super::akida_launch::launcher_available() {
+                modes.push("akida");
+                modes.push("npu");
+            }
             if modes.is_empty() {
                 modes.push("cpu");
             }
             modes
         };
+        let npus = crate::gpu_system::discover_akida_npus();
 
         Ok(serde_json::json!({
             "domain": "compute.dispatch",
@@ -178,6 +188,10 @@ impl DispatchHandler {
             "output": {
                 "sovereign_pipeline": true,
                 "shader_compiler_available": shader_service_available,
+                "peers": {
+                    "barraCuda": math_peer,
+                    "coralReef": compiler_peer,
+                },
                 "dispatch_modes": dispatch_modes,
                 "methods": [
                     "compute.dispatch.submit",
@@ -188,8 +202,12 @@ impl DispatchHandler {
                     "compute.dispatch.pipeline.submit",
                     "compute.dispatch.pipeline.status",
                     "shader.dispatch",
+                    "science.npu.dispatch",
+                    "science.npu.capabilities",
                 ],
                 "gpu_count": gpu_count,
+                "npu_count": npus.len(),
+                "npus": npus,
                 "architectures": architectures,
                 "vfio_status": {
                     "available": vfio_count > 0,
@@ -238,7 +256,7 @@ fn discover_wgpu_adapters() -> Vec<serde_json::Value> {
                 "device_id": format!("{:#06x}", info.device),
                 "backend": format!("{:?}", info.backend),
                 "device_type": format!("{:?}", info.device_type),
-                "architecture": wgpu_vendor_arch(info.vendor),
+                "architecture": crate::gpu_system::architecture_for_pci(info.vendor, info.device),
             })
         })
         .collect()
