@@ -66,6 +66,7 @@ dependencies = [
  "criterion",
  "thiserror 2.0.20",
  "toadstool-common",
+ "toadstool-core",
  "toadstool-hw-safe",
  "tokio",
  "tracing",
@@ -3825,6 +3826,7 @@ dependencies = [
 name = "toadstool-cli"
 version = "0.2.0"
 dependencies = [
+ "akida-driver",
  "anyhow",
  "assert_cmd",
  "base64",

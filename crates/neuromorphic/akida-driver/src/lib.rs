@@ -129,6 +129,12 @@ pub use vfio::VfioBackend;
 #[cfg(any(test, feature = "test-mocks"))]
 pub use synthetic::SyntheticNpuBackend;
 
+/// Generic `NpuDispatch` adapter (requires `dispatch` feature).
+#[cfg(feature = "dispatch")]
+pub mod dispatch;
+#[cfg(feature = "dispatch")]
+pub use dispatch::AkidaNpuDispatch;
+
 /// Commonly used types.
 pub mod prelude {
     pub use crate::{

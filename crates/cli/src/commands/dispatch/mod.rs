@@ -149,6 +149,12 @@ pub async fn execute_command(cli: &Cli, ctx: &CliContext) -> Result<()> {
             super::device::execute_device_command(action.clone()).await?;
         }
 
+        #[cfg(feature = "npu")]
+        Commands::Npu { action } => {
+            info!("Akida NPU management");
+            action.clone().run()?;
+        }
+
         Commands::Mode { action } => {
             info!("🖥️ GPU mode switching");
             super::mode::execute_mode_command(ctx, action.clone()).await?;

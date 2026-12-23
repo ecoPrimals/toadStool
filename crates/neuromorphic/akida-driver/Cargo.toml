@@ -29,6 +29,9 @@ bytemuck = { workspace = true }
 # Async runtime (optional — only for async evolution/sentinel paths)
 tokio = { workspace = true, optional = true }
 
+# Generic NpuDispatch bridge (optional — keeps silicon driver free of toadstool-core)
+toadstool-core = { path = "../../toadstool-core", optional = true }
+
 # Linux-specific — Pure Rust Evolution (ecoBin compliant, Mar 2026)
 [target.'cfg(target_os = "linux")'.dependencies]
 toadstool-hw-safe = { path = "../../core/hw-safe" }
@@ -43,6 +46,8 @@ default = []
 async    = ["dep:tokio"]
 kernel   = []
 test-mocks = []
+# Bridge NpuBackend → toadstool_core::NpuDispatch (AkidaNpuDispatch)
+dispatch = ["dep:toadstool-core"]
 
 [[example]]
 name = "enumerate_devices"

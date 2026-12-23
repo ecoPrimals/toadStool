@@ -236,7 +236,7 @@ impl PrimalIntegrationManager {
                         name.clone(),
                         HealthStatus::sick(e.to_string())
                             .with_detail("check", "system")
-                            .with_detail("error", &e.to_string()),
+                            .with_detail("error", e.to_string()),
                     );
                 }
             }
